@@ -1,21 +1,67 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Layers, Search, X } from 'lucide-react'
+import {
+  Box,
+  Layers,
+  MapPin,
+  Ruler,
+  Scissors,
+  Search,
+  Trash2,
+} from 'lucide-react'
+import { toast } from 'sonner'
 import { api } from '@/services/api'
-import { InfrastructureMapView, type MapFeatureProps } from '@/maps/InfrastructureMapView'
-import { Card, CardContent, Input, Select } from '@/components/ui'
-import { UtilityBadge, VerificationBadge } from '@/components/StatusBadges'
+import {
+  InfrastructureMapView,
+  type MapBasemapMode,
+  type MapFeatureProps,
+} from '@/maps/InfrastructureMapView'
+import { AssetDetailDrawer, type DrawerAssetData } from '@/components/AssetDetailDrawer'
+import { CrossSectionPanel } from '@/components/CrossSectionPanel'
+import { Button, Card, CardContent, Input, Select } from '@/components/ui'
 import { UNCERTAINTY_COLORS, UTILITY_COLORS, UTILITY_LABELS } from '@/lib/utils'
+import type { CrossSectionResponse } from '@/types'
 
 const ALL_UTILITIES = ['water', 'sewer', 'stormwater', 'electricity', 'telecom', 'other']
 
+function haversineMeters(a: [number, number], b: [number, number]): number {
+  const R = 6371000
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  const dLat = toRad(b[1] - a[1])
+  const dLon = toRad(b[0] - a[0])
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLon / 2) ** 2
+  return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s))
+}
+
 export function MapPage() {
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+
+  const [mapMode, setMapMode] = useState<MapBasemapMode>('street')
   const [visibleTypes, setVisibleTypes] = useState<string[]>(ALL_UTILITIES)
   const [statusFilter, setStatusFilter] = useState('all')
   const [search, setSearch] = useState('')
+  const [locationQuery, setLocationQuery] = useState('')
+  const [placeResults, setPlaceResults] = useState<
+    { display_name: string; lat: string; lon: string }[]
+  >([])
+  const [flyToCoord, setFlyToCoord] = useState<{ lon: number; lat: number; zoom?: number } | null>(
+    null
+  )
   const [styleBy, setStyleBy] = useState<'utility' | 'uncertainty'>('utility')
   const [showExcavations, setShowExcavations] = useState(true)
-  const [selected, setSelected] = useState<MapFeatureProps | null>(null)
+  const [selected, setSelected] = useState<DrawerAssetData | null>(null)
+
+  // Interactive tools: none | measure | cross_section
+  const [activeTool, setActiveTool] = useState<'none' | 'measure' | 'cross_section'>('none')
+  const [measurePts, setMeasurePts] = useState<[number, number][]>([])
+  const [transectPts, setTransectPts] = useState<[number, number][]>([])
+  const [crossSection, setCrossSection] = useState<CrossSectionResponse | null>(null)
+  const [sectionLoading, setSectionLoading] = useState(false)
+  const [highlightedUid, setHighlightedUid] = useState<string | null>(null)
 
   const { data: features, isFetching } = useQuery({
     queryKey: ['map-features', visibleTypes.join(','), statusFilter, search],
@@ -32,6 +78,74 @@ export function MapPage() {
     queryFn: api.getMapExcavations,
   })
 
+  // Deep-link ?asset=UID
+  useEffect(() => {
+    const targetUid = searchParams.get('asset')
+    if (!targetUid || !features?.features?.length) return
+    const match = features.features.find(
+      (f) => (f.properties as MapFeatureProps | null)?.asset_uid === targetUid
+    )
+    if (match && match.properties) {
+      const p = match.properties as unknown as MapFeatureProps
+      setSelected(p)
+      setHighlightedUid(p.asset_uid)
+      if (match.geometry.type === 'LineString' && match.geometry.coordinates.length > 0) {
+        const mid = match.geometry.coordinates[Math.floor(match.geometry.coordinates.length / 2)]
+        setFlyToCoord({ lon: mid[0], lat: mid[1], zoom: 16.5 })
+      }
+    }
+  }, [searchParams, features])
+
+  const measureDistanceM = useMemo(() => {
+    let total = 0
+    for (let i = 1; i < measurePts.length; i++) {
+      total += haversineMeters(measurePts[i - 1], measurePts[i])
+    }
+    return total
+  }, [measurePts])
+
+  const handlePlaceSearch = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!locationQuery.trim()) return
+    try {
+      const res = await api.searchPlace(locationQuery.trim())
+      setPlaceResults(res)
+      if (res.length === 0) toast.info('No geographic locations matched that query.')
+    } catch {
+      toast.error('Location search unavailable right now.')
+    }
+  }
+
+  const handleMapClickCoord = (coord: [number, number]) => {
+    if (activeTool === 'measure') {
+      setMeasurePts((prev) => [...prev, coord])
+    } else if (activeTool === 'cross_section') {
+      setTransectPts((prev) => (prev.length >= 2 ? [coord] : [...prev, coord]))
+      setCrossSection(null)
+    }
+  }
+
+  const runCrossSection = async () => {
+    if (transectPts.length < 2) {
+      toast.error('Click 2 points across the map to draw a cross-section line.')
+      return
+    }
+    setSectionLoading(true)
+    try {
+      const data = await api.computeCrossSection(
+        { type: 'LineString', coordinates: transectPts },
+        12.0
+      )
+      setCrossSection(data)
+      if (data.count === 0) toast.info('No utility records intersected this transect corridor.')
+      else toast.success(`Cross-section computed: ${data.count} utility record(s) found.`)
+    } catch (err) {
+      toast.error((err as Error).message)
+    } finally {
+      setSectionLoading(false)
+    }
+  }
+
   const toggleType = (code: string) => {
     setVisibleTypes((prev) =>
       prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
@@ -40,38 +154,78 @@ export function MapPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight">Interactive Infrastructure Map</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            PostGIS vector layers rendered via MapLibre GL JS · Public basemap (no paid API keys)
+            Real-world streets, satellite &amp; underground modes · PostGIS vector layers · Measurement &amp; Cross-Section tools
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400">
-          <Layers className="h-4 w-4 text-cyan-500" />
-          {isFetching ? 'Loading...' : `${features?.count ?? 0} utility feature(s) visible`}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden text-xs">
+            {(
+              [
+                ['street', 'Street Map'],
+                ['satellite', 'Satellite'],
+                ['underground', 'Underground'],
+              ] as [MapBasemapMode, string][]
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                onClick={() => setMapMode(mode)}
+                className={`px-3 py-1.5 font-medium transition-colors cursor-pointer ${
+                  mapMode === mode
+                    ? 'bg-cyan-600 text-white'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <Button size="sm" variant="outline" onClick={() => navigate('/underground')}>
+            <Box className="h-3.5 w-3.5" />
+            3D Explorer
+          </Button>
         </div>
       </div>
 
-      {/* Controls bar */}
+      {/* Search & Tools bar */}
       <Card>
-        <CardContent className="p-3 flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+        <CardContent className="p-3 flex flex-wrap items-center gap-2.5">
+          {/* Asset search */}
+          <div className="relative min-w-[180px] flex-1 max-w-[230px]">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search UID, corridor, ward..."
+              placeholder="Filter utility ID / name..."
               className="pl-8 h-8 text-xs"
             />
           </div>
+
+          {/* Location geocoder */}
+          <form onSubmit={handlePlaceSearch} className="relative flex items-center gap-1">
+            <MapPin className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-cyan-500" />
+            <Input
+              value={locationQuery}
+              onChange={(e) => setLocationQuery(e.target.value)}
+              placeholder="Find address / landmark..."
+              className="pl-8 h-8 text-xs w-48"
+            />
+            <Button size="sm" type="submit" variant="outline" className="h-8">
+              Go
+            </Button>
+          </form>
 
           <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="h-8 text-xs"
           >
-            <option value="all">All Verification Statuses</option>
+            <option value="all">All Statuses</option>
             <option value="Verified">Verified</option>
             <option value="Approximate">Approximate</option>
             <option value="Conflicting">Conflicting</option>
@@ -84,24 +238,112 @@ export function MapPage() {
             onChange={(e) => setStyleBy(e.target.value as 'utility' | 'uncertainty')}
             className="h-8 text-xs"
           >
-            <option value="utility">Color by Utility Type</option>
-            <option value="uncertainty">Color by Uncertainty Status</option>
+            <option value="utility">Style: Utility Type</option>
+            <option value="uncertainty">Style: Uncertainty</option>
           </Select>
 
-          <label className="flex items-center gap-1.5 text-xs cursor-pointer select-none">
+          <label className="flex items-center gap-1.5 text-xs cursor-pointer">
             <input
               type="checkbox"
               checked={showExcavations}
               onChange={(e) => setShowExcavations(e.target.checked)}
               className="accent-cyan-600"
             />
-            Excavation Zones
+            Excavations
           </label>
+
+          {/* Interactive Tool Buttons */}
+          <div className="flex items-center gap-1.5 ml-auto">
+            <Button
+              size="sm"
+              variant={activeTool === 'measure' ? 'secondary' : 'outline'}
+              onClick={() => {
+                setActiveTool((t) => (t === 'measure' ? 'none' : 'measure'))
+                setCrossSection(null)
+              }}
+            >
+              <Ruler className="h-3.5 w-3.5" />
+              Measure
+            </Button>
+            <Button
+              size="sm"
+              variant={activeTool === 'cross_section' ? 'secondary' : 'outline'}
+              onClick={() => {
+                setActiveTool((t) => (t === 'cross_section' ? 'none' : 'cross_section'))
+                setMeasurePts([])
+              }}
+            >
+              <Scissors className="h-3.5 w-3.5" />
+              Cross Section
+            </Button>
+            {(measurePts.length > 0 || transectPts.length > 0 || crossSection) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setMeasurePts([])
+                  setTransectPts([])
+                  setCrossSection(null)
+                  setHighlightedUid(null)
+                  setActiveTool('none')
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
         </CardContent>
       </Card>
 
-      {/* Layer toggle chips */}
-      <div className="flex flex-wrap gap-2">
+      {/* Address Search results */}
+      {placeResults.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {placeResults.map((p, idx) => (
+            <button
+              key={idx}
+              onClick={() => {
+                setFlyToCoord({ lon: Number(p.lon), lat: Number(p.lat), zoom: 16 })
+                setPlaceResults([])
+              }}
+              className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20 cursor-pointer max-w-xs truncate"
+            >
+              📍 {p.display_name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Active tool status strip */}
+      {activeTool === 'measure' && (
+        <div className="flex items-center justify-between rounded-lg border border-yellow-500/35 bg-yellow-500/10 px-4 py-2 text-xs text-yellow-800 dark:text-yellow-300">
+          <span>
+            Measurement mode active — click points on the map ({measurePts.length} vertices).
+          </span>
+          <span className="font-mono font-bold">
+            {measureDistanceM >= 1000
+              ? `${(measureDistanceM / 1000).toFixed(3)} km`
+              : `${measureDistanceM.toFixed(1)} m`}
+          </span>
+        </div>
+      )}
+
+      {activeTool === 'cross_section' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pink-500/35 bg-pink-500/10 px-4 py-2 text-xs text-pink-800 dark:text-pink-300">
+          <span>
+            Cross-section mode — click 2 points across the street to slice underground utilities ({transectPts.length}/2 placed).
+          </span>
+          <Button
+            size="sm"
+            disabled={transectPts.length < 2 || sectionLoading}
+            onClick={runCrossSection}
+          >
+            {sectionLoading ? 'Analyzing...' : 'Generate Cross Section'}
+          </Button>
+        </div>
+      )}
+
+      {/* Utility Layer Toggle Pills */}
+      <div className="flex flex-wrap items-center gap-2">
         {ALL_UTILITIES.map((code) => {
           const active = visibleTypes.includes(code)
           return (
@@ -111,7 +353,7 @@ export function MapPage() {
               className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium transition-all cursor-pointer ${
                 active
                   ? 'border-cyan-500/40 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'border-slate-200 dark:border-slate-800 bg-transparent text-slate-400 opacity-60'
+                  : 'border-slate-200 dark:border-slate-800 bg-transparent text-slate-400 opacity-55'
               }`}
             >
               <span
@@ -122,89 +364,56 @@ export function MapPage() {
             </button>
           )
         })}
+        <span className="ml-auto text-[11px] font-mono text-slate-400 flex items-center gap-1.5">
+          <Layers className="h-3.5 w-3.5 text-cyan-500" />
+          {isFetching ? 'Loading...' : `${features?.count ?? 0} features`}
+        </span>
       </div>
 
-      {/* Map + Details panel */}
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-4">
-        <div className={selected ? 'xl:col-span-3' : 'xl:col-span-4'}>
-          <InfrastructureMapView
-            features={features}
-            excavations={showExcavations ? excavations : undefined}
-            styleBy={styleBy}
-            onSelectFeature={setSelected}
-            heightClass="h-[600px]"
-          />
-        </div>
+      {/* Main MapLibre Viewport */}
+      <InfrastructureMapView
+        features={features}
+        excavations={showExcavations ? excavations : undefined}
+        mapMode={mapMode}
+        styleBy={styleBy}
+        drawingMode={activeTool !== 'none'}
+        measurePoints={measurePts}
+        transectPoints={transectPts}
+        highlightAssetUids={highlightedUid ? [highlightedUid] : []}
+        flyToCoord={flyToCoord}
+        onMapClickCoord={handleMapClickCoord}
+        onSelectFeature={(props) => {
+          setSelected(props)
+          setHighlightedUid(props.asset_uid)
+        }}
+        heightClass="h-[580px]"
+      />
 
-        {selected && (
-          <Card className="h-[600px] overflow-y-auto">
-            <CardContent className="p-4 space-y-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-[11px] font-mono text-cyan-600 dark:text-cyan-400">
-                    {selected.asset_uid}
-                  </div>
-                  <h3 className="text-sm font-semibold leading-snug">{selected.name}</h3>
-                </div>
-                <button
-                  onClick={() => setSelected(null)}
-                  className="text-slate-400 hover:text-slate-200 cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                <UtilityBadge code={selected.utility_type} name={selected.utility_name} />
-                <VerificationBadge status={selected.verification_status} />
-              </div>
-
-              <div className="space-y-2 text-xs border-t border-slate-100 dark:border-slate-800 pt-3">
-                <InfoRow
-                  label="Recorded Depth"
-                  value={
-                    selected.recorded_depth_m !== null && selected.recorded_depth_m !== undefined
-                      ? `${Number(selected.recorded_depth_m).toFixed(2)} m`
-                      : 'Missing'
-                  }
-                />
-                <InfoRow
-                  label="Diameter"
-                  value={selected.diameter_mm ? `${selected.diameter_mm} mm` : '—'}
-                />
-                <InfoRow label="Material" value={selected.material || 'Missing'} />
-                <InfoRow label="Condition" value={selected.condition || 'Unknown'} />
-                <InfoRow
-                  label="Install Year"
-                  value={selected.installation_year ? String(selected.installation_year) : '—'}
-                />
-                <InfoRow
-                  label="Confidence"
-                  value={
-                    selected.confidence_score !== null && selected.confidence_score !== undefined
-                      ? `${Number(selected.confidence_score).toFixed(0)}%`
-                      : '—'
-                  }
-                />
-                <InfoRow label="Ward / Sector" value={selected.ward_zone || '—'} />
-                <InfoRow label="Source" value={selected.source_name || 'Unlinked'} />
-                <InfoRow label="Reference" value={selected.source_reference || '—'} />
-                <InfoRow
-                  label="Open Quality Issues"
-                  value={String(selected.open_issue_count ?? 0)}
-                />
-              </div>
-
-              {selected.is_synthetic && (
-                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-300">
-                  Synthetic demonstration record. Locations are fictional and require field locating
-                  in real operations.
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-      </div>
+      {/* Cross Section SVG Profile */}
+      {crossSection && (
+        <CrossSectionPanel
+          data={crossSection}
+          selectedUid={highlightedUid}
+          onSelectUtility={(u) => {
+            setHighlightedUid(u.asset_uid)
+            setSelected({
+              id: u.asset_id,
+              asset_uid: u.asset_uid,
+              name: u.name,
+              utility_type: u.utility_type,
+              utility_name: u.utility_name,
+              verification_status: u.verification_status,
+              recorded_depth_m: u.recorded_depth_m,
+              diameter_mm: u.diameter_mm,
+              material: u.material,
+              condition: u.condition,
+              source_name: u.source_name,
+              is_synthetic: true,
+            })
+          }}
+          onClose={() => setCrossSection(null)}
+        />
+      )}
 
       {/* Legend */}
       <Card>
@@ -231,21 +440,14 @@ export function MapPage() {
                   {k}
                 </span>
               ))}
-          <span className="flex items-center gap-1.5 ml-auto">
+          <span className="flex items-center gap-1.5 ml-auto text-slate-400">
             <span className="h-3 w-5 rounded border-2 border-dashed border-orange-500 bg-orange-500/25" />
-            Excavation Footprint
+            Excavation Zone
           </span>
         </CardContent>
       </Card>
-    </div>
-  )
-}
 
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <span className="text-slate-500 dark:text-slate-400">{label}</span>
-      <span className="font-mono text-right text-slate-900 dark:text-slate-100">{value}</span>
+      <AssetDetailDrawer asset={selected} onClose={() => setSelected(null)} />
     </div>
   )
 }

@@ -55,10 +55,8 @@ UTILITY_TYPES_SEED = [
 ]
 
 ROLE_DESCRIPTIONS = {
-    "Administrator": "Full platform governance, RBAC, scoring weights, and asset deletion.",
-    "Engineer": "Create/edit utility assets, run excavation screening, manage inspections & reports.",
-    "Data Analyst": "Manage data imports, execute quality scans, resolve issues, and generate reports.",
-    "Viewer": "Read-only access to dashboards, GIS maps, assessments, and reports.",
+    "ADMIN": "Full platform administration, asset management, imports, quality resolution, and audit logs.",
+    "USER": "Explore maps, 3D underground view, search assets, run excavation screening, and generate permitted reports.",
 }
 
 
@@ -115,10 +113,8 @@ def seed() -> None:
         else:
             demo_password = os.getenv("DEMO_USER_PASSWORD", "InvisibleCity!2026")
             demo_users = [
-                ("admin@invisiblecity.demo", "Aarav Mehta", "Administrator", "Navapur Urban Cell"),
-                ("engineer@invisiblecity.demo", "Priya Nair", "Engineer", "Excavation Screening Division"),
-                ("analyst@invisiblecity.demo", "Rohan Kulkarni", "Data Analyst", "GIS Quality Lab"),
-                ("viewer@invisiblecity.demo", "Ananya Rao", "Viewer", "Municipal Planning Office"),
+                ("admin@invisiblecity.demo", "Aarav Mehta", "ADMIN", "Navapur Urban Cell"),
+                ("user@invisiblecity.demo", "Ananya Rao", "USER", "Municipal Planning Office"),
             ]
             for email, full_name, role_name, org in demo_users:
                 user = db.query(User).filter(User.email == email).first()
@@ -293,7 +289,7 @@ def seed() -> None:
                 scored.append((res["priority_score"], a, res))
             scored.sort(key=lambda x: x[0], reverse=True)
 
-            engineer = db.query(User).filter(User.email == "engineer@invisiblecity.demo").first()
+            admin_assignee = db.query(User).filter(User.email == "admin@invisiblecity.demo").first()
             for idx, (score, asset, res) in enumerate(scored[:18], start=1):
                 task_uid = f"INS-SYN-{idx:03d}"
                 if db.query(InspectionTask).filter(InspectionTask.task_uid == task_uid).first():
@@ -308,7 +304,7 @@ def seed() -> None:
                         contributing_factors=res["contributing_factors"],
                         recommended_actions=res["recommended_actions"],
                         status="Assigned" if idx <= 6 else "Pending",
-                        assigned_to_id=engineer.id if (engineer and idx <= 6) else None,
+                        assigned_to_id=admin_assignee.id if (admin_assignee and idx <= 6) else None,
                         due_date=datetime.now(timezone.utc) + timedelta(days=7 + idx * 2),
                         is_synthetic=True,
                     )

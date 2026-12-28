@@ -5,7 +5,8 @@ import type { User } from '@/types'
 interface AuthContextValue {
   user: User | null
   isLoading: boolean
-  login: (email: string, password: string) => Promise<void>
+  isAdmin: boolean
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<void>
   register: (payload: {
     email: string
     full_name: string
@@ -38,9 +39,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .finally(() => setIsLoading(false))
   }, [])
 
-  const login = async (email: string, password: string) => {
-    const res = await api.login(email, password)
-    setStoredToken(res.access_token)
+  const login = async (email: string, password: string, rememberMe = true) => {
+    const res = await api.login(email, password, rememberMe)
+    setStoredToken(res.access_token, rememberMe)
     setUser(res.user)
   }
 
@@ -51,7 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     organization: string
   }) => {
     const res = await api.register(payload)
-    setStoredToken(res.access_token)
+    setStoredToken(res.access_token, true)
     setUser(res.user)
   }
 
@@ -60,12 +61,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null)
   }
 
-  const hasPermission = (perm: string) => {
-    return Boolean(user?.permissions?.includes(perm))
-  }
+  const hasPermission = (perm: string) => Boolean(user?.permissions?.includes(perm))
+  const isAdmin = user?.role_name === 'ADMIN'
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout, hasPermission }}>
+    <AuthContext.Provider
+      value={{ user, isLoading, isAdmin, login, register, logout, hasPermission }}
+    >
       {children}
     </AuthContext.Provider>
   )

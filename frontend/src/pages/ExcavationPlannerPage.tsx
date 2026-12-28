@@ -129,6 +129,7 @@ export function ExcavationPlannerPage() {
           <InfrastructureMapView
             features={mapFeatures}
             excavations={mapExcavations}
+            mapMode="street"
             drawingMode={drawingMode}
             drawnPoints={drawnPoints}
             highlightAssetUids={highlightUids}

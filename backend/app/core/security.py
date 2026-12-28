@@ -1,4 +1,4 @@
-"""Password hashing, JWT tokens, and RBAC permission helpers."""
+"""Password hashing, JWT tokens, and two-role (ADMIN / USER) RBAC permission helpers."""
 
 from __future__ import annotations
 
@@ -11,8 +11,9 @@ import jwt
 
 from app.core.config import settings
 
+# Exactly TWO platform roles: ADMIN and USER.
 ROLE_PERMISSIONS: dict[str, set[str]] = {
-    "Administrator": {
+    "ADMIN": {
         "dashboard:read",
         "assets:read",
         "assets:write",
@@ -36,57 +37,21 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "admin:manage",
         "assistant:use",
     },
-    "Engineer": {
+    "USER": {
         "dashboard:read",
         "assets:read",
-        "assets:write",
         "quality:read",
-        "quality:scan",
-        "quality:resolve",
         "excavation:read",
         "excavation:create",
         "priorities:read",
-        "priorities:write",
-        "imports:execute",
         "reports:read",
         "reports:generate",
-        "sources:read",
-        "sources:write",
-        "notifications:read",
-        "assistant:use",
-    },
-    "Data Analyst": {
-        "dashboard:read",
-        "assets:read",
-        "assets:write",
-        "quality:read",
-        "quality:scan",
-        "quality:resolve",
-        "excavation:read",
-        "priorities:read",
-        "imports:execute",
-        "reports:read",
-        "reports:generate",
-        "sources:read",
-        "sources:write",
-        "notifications:read",
-        "assistant:use",
-    },
-    "Viewer": {
-        "dashboard:read",
-        "assets:read",
-        "quality:read",
-        "excavation:read",
-        "priorities:read",
-        "reports:read",
         "sources:read",
         "notifications:read",
         "assistant:use",
     },
 }
 
-# Ephemeral fallback key only for non-production runtime if SECRET_KEY is unset.
-# Production always requires SECRET_KEY from environment.
 _DEV_EPHEMERAL_SECRET: str = secrets.token_urlsafe(48)
 
 
@@ -116,9 +81,15 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
 
 
-def create_access_token(subject: str, role: str, extra_claims: dict[str, Any] | None = None) -> str:
+def create_access_token(
+    subject: str,
+    role: str,
+    extra_claims: dict[str, Any] | None = None,
+    expires_minutes: int | None = None,
+) -> str:
     now = datetime.now(timezone.utc)
-    expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    ttl = expires_minutes if expires_minutes is not None else settings.ACCESS_TOKEN_EXPIRE_MINUTES
+    expire = now + timedelta(minutes=ttl)
     payload: dict[str, Any] = {
         "sub": subject,
         "role": role,

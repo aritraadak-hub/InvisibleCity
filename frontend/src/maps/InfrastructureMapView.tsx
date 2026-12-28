@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { useTheme } from '@/hooks/useTheme'
 import { UNCERTAINTY_COLORS, UTILITY_COLORS } from '@/lib/utils'
+
+export type MapBasemapMode = 'street' | 'satellite' | 'underground'
 
 export interface MapFeatureProps {
   id: number
@@ -23,25 +24,48 @@ export interface MapFeatureProps {
   source_reference?: string | null
   open_issue_count?: number
   is_synthetic?: boolean
+  updated_at?: string | null
 }
 
 const DEFAULT_CENTER: [number, number] = [77.5946, 12.9716]
-const LIGHT_STYLE =
-  import.meta.env.VITE_MAP_LIGHT_STYLE ||
-  'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
-const DARK_STYLE =
+const STREET_STYLE =
+  import.meta.env.VITE_MAP_STREET_STYLE ||
+  'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json'
+const UNDERGROUND_STYLE =
   import.meta.env.VITE_MAP_DARK_STYLE ||
   'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json'
+const SATELLITE_TILES =
+  import.meta.env.VITE_MAP_SATELLITE_URL ||
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+
+function buildSatelliteStyle(): maplibregl.StyleSpecification {
+  return {
+    version: 8,
+    sources: {
+      'esri-satellite': {
+        type: 'raster',
+        tiles: [SATELLITE_TILES],
+        tileSize: 256,
+        attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+      },
+    },
+    layers: [{ id: 'satellite-layer', type: 'raster', source: 'esri-satellite' }],
+  }
+}
 
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 
 export function InfrastructureMapView({
   features,
   excavations,
+  mapMode = 'street',
   styleBy = 'utility',
   drawingMode = false,
   drawnPoints = [],
+  measurePoints = [],
+  transectPoints = [],
   highlightAssetUids = [],
+  flyToCoord = null,
   onSelectFeature,
   onMapClickCoord,
   heightClass = 'h-[580px]',
@@ -49,10 +73,14 @@ export function InfrastructureMapView({
 }: {
   features?: GeoJSON.FeatureCollection
   excavations?: GeoJSON.FeatureCollection
+  mapMode?: MapBasemapMode
   styleBy?: 'utility' | 'uncertainty'
   drawingMode?: boolean
   drawnPoints?: [number, number][]
+  measurePoints?: [number, number][]
+  transectPoints?: [number, number][]
   highlightAssetUids?: string[]
+  flyToCoord?: { lon: number; lat: number; zoom?: number } | null
   onSelectFeature?: (props: MapFeatureProps) => void
   onMapClickCoord?: (coord: [number, number]) => void
   heightClass?: string
@@ -60,7 +88,6 @@ export function InfrastructureMapView({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
-  const { theme } = useTheme()
   const [mapReady, setMapReady] = useState(false)
 
   const onSelectRef = useRef(onSelectFeature)
@@ -73,11 +100,18 @@ export function InfrastructureMapView({
   // Initialize MapLibre instance
   useEffect(() => {
     if (!containerRef.current) return
+    const styleSpec =
+      mapMode === 'satellite'
+        ? buildSatelliteStyle()
+        : mapMode === 'underground'
+        ? UNDERGROUND_STYLE
+        : STREET_STYLE
+
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: theme === 'dark' ? DARK_STYLE : LIGHT_STYLE,
+      style: styleSpec,
       center: DEFAULT_CENTER,
-      zoom: compact ? 13.4 : 14.3,
+      zoom: compact ? 13.6 : 14.5,
       attributionControl: { compact: true },
     })
 
@@ -94,20 +128,13 @@ export function InfrastructureMapView({
           id: 'excavations-fill',
           type: 'fill',
           source: 'excavations',
-          paint: {
-            'fill-color': '#f97316',
-            'fill-opacity': 0.22,
-          },
+          paint: { 'fill-color': '#f97316', 'fill-opacity': 0.22 },
         })
         map.addLayer({
           id: 'excavations-outline',
           type: 'line',
           source: 'excavations',
-          paint: {
-            'line-color': '#ea580c',
-            'line-width': 2.2,
-            'line-dasharray': [3, 2],
-          },
+          paint: { 'line-color': '#ea580c', 'line-width': 2.2, 'line-dasharray': [3, 2] },
         })
       }
 
@@ -119,9 +146,9 @@ export function InfrastructureMapView({
           source: 'utilities',
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
-            'line-color': '#020617',
-            'line-width': 6,
-            'line-opacity': 0.28,
+            'line-color': mapMode === 'underground' ? '#000000' : '#0f172a',
+            'line-width': mapMode === 'underground' ? 7 : 5.5,
+            'line-opacity': mapMode === 'underground' ? 0.55 : 0.25,
           },
         })
         map.addLayer({
@@ -131,8 +158,8 @@ export function InfrastructureMapView({
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': ['get', 'color'],
-            'line-width': 3.5,
-            'line-opacity': 0.92,
+            'line-width': mapMode === 'underground' ? 4.2 : 3.4,
+            'line-opacity': 0.94,
           },
         })
         map.addLayer({
@@ -142,8 +169,8 @@ export function InfrastructureMapView({
           filter: ['in', ['get', 'asset_uid'], ['literal', []]],
           paint: {
             'line-color': '#fb7185',
-            'line-width': 6.5,
-            'line-opacity': 0.95,
+            'line-width': 7.5,
+            'line-opacity': 0.98,
           },
         })
         map.addLayer({
@@ -188,6 +215,41 @@ export function InfrastructureMapView({
           },
         })
       }
+
+      if (!map.getSource('measure-layer')) {
+        map.addSource('measure-layer', { type: 'geojson', data: EMPTY_FC })
+        map.addLayer({
+          id: 'measure-line',
+          type: 'line',
+          source: 'measure-layer',
+          paint: { 'line-color': '#facc15', 'line-width': 2.8, 'line-dasharray': [2, 2] },
+        })
+        map.addLayer({
+          id: 'measure-points',
+          type: 'circle',
+          source: 'measure-layer',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: { 'circle-radius': 4.5, 'circle-color': '#facc15', 'circle-stroke-color': '#0f172a', 'circle-stroke-width': 1.5 },
+        })
+      }
+
+      if (!map.getSource('transect-layer')) {
+        map.addSource('transect-layer', { type: 'geojson', data: EMPTY_FC })
+        map.addLayer({
+          id: 'transect-line',
+          type: 'line',
+          source: 'transect-layer',
+          paint: { 'line-color': '#ec4899', 'line-width': 3.2 },
+        })
+        map.addLayer({
+          id: 'transect-points',
+          type: 'circle',
+          source: 'transect-layer',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: { 'circle-radius': 5.5, 'circle-color': '#ec4899', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 },
+        })
+      }
+
       setMapReady(true)
     }
 
@@ -205,8 +267,7 @@ export function InfrastructureMapView({
         layers: ['utilities-lines', 'utilities-points'],
       })
       if (hits.length > 0 && hits[0].properties) {
-        const props = hits[0].properties as unknown as MapFeatureProps
-        if (onSelectRef.current) onSelectRef.current(props)
+        onSelectRef.current?.(hits[0].properties as unknown as MapFeatureProps)
       }
     })
 
@@ -223,30 +284,38 @@ export function InfrastructureMapView({
       map.remove()
       mapRef.current = null
     }
-  }, [theme, compact])
+  }, [mapMode, compact])
 
-  // Cursor feedback in drawing mode
   useEffect(() => {
     if (!mapRef.current) return
     mapRef.current.getCanvas().style.cursor = drawingMode ? 'crosshair' : ''
   }, [drawingMode])
 
-  // Sync GeoJSON data
+  useEffect(() => {
+    if (!mapRef.current || !flyToCoord) return
+    mapRef.current.flyTo({
+      center: [flyToCoord.lon, flyToCoord.lat],
+      zoom: flyToCoord.zoom ?? 16,
+      duration: 900,
+    })
+  }, [flyToCoord])
+
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
-    const src = map.getSource('utilities') as maplibregl.GeoJSONSource | undefined
-    if (src) src.setData(features || EMPTY_FC)
+    ;(map.getSource('utilities') as maplibregl.GeoJSONSource | undefined)?.setData(
+      features || EMPTY_FC
+    )
   }, [features, mapReady])
 
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
-    const src = map.getSource('excavations') as maplibregl.GeoJSONSource | undefined
-    if (src) src.setData(excavations || EMPTY_FC)
+    ;(map.getSource('excavations') as maplibregl.GeoJSONSource | undefined)?.setData(
+      excavations || EMPTY_FC
+    )
   }, [excavations, mapReady])
 
-  // Sync styling mode (utility color vs uncertainty status color + dash pattern)
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady || !map.getLayer('utilities-lines')) return
@@ -277,7 +346,6 @@ export function InfrastructureMapView({
     }
   }, [styleBy, mapReady])
 
-  // Sync conflict highlight filter
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady || !map.getLayer('utilities-highlight')) return
@@ -288,7 +356,6 @@ export function InfrastructureMapView({
     ])
   }, [highlightAssetUids, mapReady])
 
-  // Sync polygon draw preview
   useEffect(() => {
     const map = mapRef.current
     if (!map || !mapReady) return
@@ -304,8 +371,7 @@ export function InfrastructureMapView({
         type: 'Feature',
         geometry: {
           type: 'LineString',
-          coordinates:
-            drawnPoints.length >= 3 ? [...drawnPoints, drawnPoints[0]] : drawnPoints,
+          coordinates: drawnPoints.length >= 3 ? [...drawnPoints, drawnPoints[0]] : drawnPoints,
         },
         properties: {},
       })
@@ -313,15 +379,52 @@ export function InfrastructureMapView({
     if (drawnPoints.length >= 3) {
       feats.push({
         type: 'Feature',
-        geometry: {
-          type: 'Polygon',
-          coordinates: [[...drawnPoints, drawnPoints[0]]],
-        },
+        geometry: { type: 'Polygon', coordinates: [[...drawnPoints, drawnPoints[0]]] },
         properties: {},
       })
     }
     src.setData({ type: 'FeatureCollection', features: feats })
   }, [drawnPoints, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    const src = map.getSource('measure-layer') as maplibregl.GeoJSONSource | undefined
+    if (!src) return
+    const feats: GeoJSON.Feature[] = measurePoints.map((pt) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: pt },
+      properties: {},
+    }))
+    if (measurePoints.length >= 2) {
+      feats.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: measurePoints },
+        properties: {},
+      })
+    }
+    src.setData({ type: 'FeatureCollection', features: feats })
+  }, [measurePoints, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    const src = map.getSource('transect-layer') as maplibregl.GeoJSONSource | undefined
+    if (!src) return
+    const feats: GeoJSON.Feature[] = transectPoints.map((pt) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: pt },
+      properties: {},
+    }))
+    if (transectPoints.length >= 2) {
+      feats.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: transectPoints },
+        properties: {},
+      })
+    }
+    src.setData({ type: 'FeatureCollection', features: feats })
+  }, [transectPoints, mapReady])
 
   return (
     <div

@@ -44,6 +44,7 @@ class DatabaseHealthResponse(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=6)
+    remember_me: bool = False
 
 
 class RegisterRequest(BaseModel):
@@ -82,7 +83,7 @@ class TokenResponse(BaseModel):
 
 
 class UserRoleUpdate(BaseModel):
-    role_name: Literal["Administrator", "Engineer", "Data Analyst", "Viewer"]
+    role_name: Literal["ADMIN", "USER"]
     is_active: bool | None = None
 
 
@@ -90,7 +91,7 @@ class AdminCreateUser(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=150)
     password: str = Field(min_length=8, max_length=128)
-    role_name: Literal["Administrator", "Engineer", "Data Analyst", "Viewer"]
+    role_name: Literal["ADMIN", "USER"]
     organization: str = "Municipal Engineering Cell"
 
 

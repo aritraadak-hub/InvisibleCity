@@ -4,10 +4,76 @@ export interface User {
   full_name: string
   organization: string
   is_active: boolean
-  role_name: 'Administrator' | 'Engineer' | 'Data Analyst' | 'Viewer'
+  role_name: 'ADMIN' | 'USER'
   permissions: string[]
   last_login_at?: string | null
   created_at: string
+}
+
+export interface UndergroundAsset3D {
+  id: number
+  asset_uid: string
+  name: string
+  utility_type: string
+  utility_name: string
+  color: string
+  verification_status: string
+  confidence_score?: number | null
+  recorded_depth_m: number | null
+  depth_known: boolean
+  diameter_mm: number | null
+  material?: string | null
+  condition?: string | null
+  installation_year?: number | null
+  ward_zone?: string | null
+  source_name?: string | null
+  source_reference?: string | null
+  is_synthetic: boolean
+  local_coords: [number, number][]
+}
+
+export interface Underground3DResponse {
+  metric_srid: number
+  bounds: {
+    min_x: number
+    max_x: number
+    min_y: number
+    max_y: number
+    width_m: number
+    height_m: number
+  }
+  max_recorded_depth_m: number
+  total_assets: number
+  unknown_depth_count: number
+  assets: UndergroundAsset3D[]
+  disclaimer: string
+}
+
+export interface CrossSectionUtility {
+  asset_id: number
+  asset_uid: string
+  name: string
+  utility_type: string
+  utility_name: string
+  color: string
+  verification_status: string
+  recorded_depth_m: number | null
+  depth_classification: 'measured' | 'approximate' | 'unknown'
+  diameter_mm: number | null
+  material?: string | null
+  condition?: string | null
+  source_name?: string | null
+  is_intersecting: boolean
+  offset_m: number
+  chainage_m: number
+}
+
+export interface CrossSectionResponse {
+  transect_length_m: number
+  buffer_m: number
+  count: number
+  utilities: CrossSectionUtility[]
+  safety_warning: string
 }
 
 export interface TokenResponse {

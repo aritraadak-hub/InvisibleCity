@@ -1,12 +1,15 @@
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   AlertTriangle,
+  Box,
   CheckCircle2,
   ClipboardCheck,
   GitCompareArrows,
   Layers,
+  Map,
   Pickaxe,
   Ruler,
   ShieldAlert,
@@ -24,25 +27,59 @@ import {
   YAxis,
 } from 'recharts'
 import { api } from '@/services/api'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui'
+import { Button, Card, CardContent, CardHeader, CardTitle } from '@/components/ui'
 import { InfrastructureMapView } from '@/maps/InfrastructureMapView'
 import { formatDateTime } from '@/lib/utils'
+
+function AnimatedNumber({ target, decimals = 0, suffix = '' }: { target: number; decimals?: number; suffix?: string }) {
+  const [display, setDisplay] = useState(0)
+  useEffect(() => {
+    const start = performance.now()
+    const duration = 650
+    let raf = 0
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      setDisplay(target * eased)
+      if (progress < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target])
+  return (
+    <>
+      {display.toFixed(decimals)}
+      {suffix}
+    </>
+  )
+}
 
 function KpiCard({
   label,
   value,
+  decimals = 0,
+  suffix = '',
   sub,
   icon: Icon,
   accent,
+  onClick,
 }: {
   label: string
-  value: string | number
+  value: number
+  decimals?: number
+  suffix?: string
   sub?: string
   icon: React.ComponentType<{ className?: string }>
   accent: string
+  onClick?: () => void
 }) {
   return (
-    <Card className="hover:border-cyan-500/40 transition-colors">
+    <Card
+      onClick={onClick}
+      className={`transition-all hover:border-cyan-500/45 hover:-translate-y-0.5 ${
+        onClick ? 'cursor-pointer' : ''
+      }`}
+    >
       <CardContent className="p-4">
         <div className="flex items-start justify-between">
           <div>
@@ -50,7 +87,7 @@ function KpiCard({
               {label}
             </p>
             <p className="mt-1.5 text-2xl font-bold font-mono text-slate-900 dark:text-white">
-              {value}
+              <AnimatedNumber target={value} decimals={decimals} suffix={suffix} />
             </p>
             {sub && <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{sub}</p>}
           </div>
@@ -64,6 +101,7 @@ function KpiCard({
 }
 
 export function DashboardPage() {
+  const navigate = useNavigate()
   const { data: summary, isLoading, error } = useQuery({
     queryKey: ['dashboard-summary'],
     queryFn: api.getDashboardSummary,
@@ -80,10 +118,15 @@ export function DashboardPage() {
   if (isLoading) {
     return (
       <div className="space-y-4 animate-pulse">
-        <div className="h-8 w-64 rounded bg-slate-200 dark:bg-slate-800" />
+        <div className="h-8 w-72 rounded-lg bg-slate-200 dark:bg-slate-800" />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="h-24 rounded-xl bg-slate-200 dark:bg-slate-800" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-64 rounded-xl bg-slate-200 dark:bg-slate-800" />
           ))}
         </div>
       </div>
@@ -102,37 +145,59 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      {/* Header & quick actions */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
             Infrastructure Command Dashboard
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Live metrics aggregated directly from Render PostgreSQL &amp; PostGIS
+            Live PostGIS metrics · Click any utility chart segment or KPI card to drill down
           </p>
         </div>
-        <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
-          <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-          <span>Synthetic Demo Dataset · Fictional Navapur Sector</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => navigate('/map')}>
+            <Map className="h-3.5 w-3.5" />
+            Street Map
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => navigate('/underground')}>
+            <Box className="h-3.5 w-3.5" />
+            3D Underground
+          </Button>
+          <Button size="sm" onClick={() => navigate('/excavation-planner')}>
+            <Pickaxe className="h-3.5 w-3.5" />
+            Screen Excavation
+          </Button>
         </div>
       </div>
 
-      {/* 8 KPI Cards */}
+      <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300">
+        <ShieldAlert className="h-4 w-4 shrink-0" />
+        <span>
+          Synthetic Demo Dataset (Navapur Smart District) — Real-world basemap geography does not
+          mean synthetic utility locations represent actual underground infrastructure.
+        </span>
+      </div>
+
+      {/* 8 Animated KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           label="Total Utility Assets"
           value={summary.total_assets}
-          sub="Across 6 utility layers"
+          sub="Click to browse registry"
           icon={Layers}
           accent="bg-cyan-500/15 text-cyan-500"
+          onClick={() => navigate('/assets')}
         />
         <KpiCard
           label="Total Network Length"
-          value={`${summary.total_network_length_km.toFixed(2)} km`}
+          value={summary.total_network_length_km}
+          decimals={2}
+          suffix=" km"
           sub="Computed via PostGIS ST_Length"
           icon={Ruler}
           accent="bg-teal-500/15 text-teal-500"
+          onClick={() => navigate('/map')}
         />
         <KpiCard
           label="Open Quality Issues"
@@ -140,6 +205,7 @@ export function DashboardPage() {
           sub={`${summary.total_quality_issues} total detected`}
           icon={AlertTriangle}
           accent="bg-amber-500/15 text-amber-500"
+          onClick={() => navigate('/data-quality')}
         />
         <KpiCard
           label="Verified Assets"
@@ -147,6 +213,7 @@ export function DashboardPage() {
           sub={`${summary.approximate_assets} approximate`}
           icon={CheckCircle2}
           accent="bg-emerald-500/15 text-emerald-500"
+          onClick={() => navigate('/assets?verification_status=Verified')}
         />
         <KpiCard
           label="Unverified / Unknown"
@@ -154,6 +221,7 @@ export function DashboardPage() {
           sub={`${summary.unverified_assets} unverified · ${summary.unknown_assets} unknown`}
           icon={Activity}
           accent="bg-sky-500/15 text-sky-500"
+          onClick={() => navigate('/uncertainty')}
         />
         <KpiCard
           label="Conflicting Records"
@@ -161,6 +229,7 @@ export function DashboardPage() {
           sub="Multi-source discrepancies"
           icon={GitCompareArrows}
           accent="bg-red-500/15 text-red-500"
+          onClick={() => navigate('/uncertainty')}
         />
         <KpiCard
           label="High-Priority Inspections"
@@ -168,6 +237,7 @@ export function DashboardPage() {
           sub="Critical / High active queue"
           icon={ClipboardCheck}
           accent="bg-orange-500/15 text-orange-500"
+          onClick={() => navigate('/inspection-priorities')}
         />
         <KpiCard
           label="Excavation Assessments"
@@ -175,15 +245,16 @@ export function DashboardPage() {
           sub="Saved PostGIS screenings"
           icon={Pickaxe}
           accent="bg-violet-500/15 text-violet-500"
+          onClick={() => navigate('/excavation-planner')}
         />
       </div>
 
       {/* Charts row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Donut: Utility distribution */}
         <Card>
           <CardHeader>
             <CardTitle>Utility Layer Distribution</CardTitle>
+            <span className="text-[10px] font-mono text-cyan-500">Click slice to filter</span>
           </CardHeader>
           <CardContent className="h-64 flex flex-col">
             <ResponsiveContainer width="100%" height="100%">
@@ -195,6 +266,10 @@ export function DashboardPage() {
                   innerRadius={52}
                   outerRadius={82}
                   paddingAngle={2}
+                  onClick={(entry: { code?: string }) => {
+                    if (entry?.code) navigate(`/assets?utility_type=${entry.code}`)
+                  }}
+                  style={{ cursor: 'pointer' }}
                 >
                   {summary.utility_distribution.map((entry) => (
                     <Cell key={entry.code} fill={entry.color} />
@@ -213,16 +288,19 @@ export function DashboardPage() {
             </ResponsiveContainer>
             <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[10px]">
               {summary.utility_distribution.map((d) => (
-                <span key={d.code} className="flex items-center gap-1 text-slate-600 dark:text-slate-300">
+                <button
+                  key={d.code}
+                  onClick={() => navigate(`/assets?utility_type=${d.code}`)}
+                  className="flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:text-cyan-500 cursor-pointer"
+                >
                   <span className="h-2 w-2 rounded-full" style={{ backgroundColor: d.color }} />
                   {d.name} ({d.count})
-                </span>
+                </button>
               ))}
             </div>
           </CardContent>
         </Card>
 
-        {/* Data quality bar chart */}
         <Card>
           <CardHeader>
             <CardTitle>Open Data Quality Issues</CardTitle>
@@ -232,12 +310,7 @@ export function DashboardPage() {
               <BarChart data={summary.quality_by_type.slice(0, 6)} layout="vertical" margin={{ left: 10, right: 16 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
                 <XAxis type="number" tick={{ fontSize: 10 }} />
-                <YAxis
-                  dataKey="issue_type"
-                  type="category"
-                  width={110}
-                  tick={{ fontSize: 10 }}
-                />
+                <YAxis dataKey="issue_type" type="category" width={110} tick={{ fontSize: 10 }} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#0f172a',
@@ -253,7 +326,6 @@ export function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Verification status chart */}
         <Card>
           <CardHeader>
             <CardTitle>Verification Status Breakdown</CardTitle>
@@ -273,7 +345,15 @@ export function DashboardPage() {
                     color: '#f1f5f9',
                   }}
                 />
-                <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                <Bar
+                  dataKey="count"
+                  radius={[4, 4, 0, 0]}
+                  style={{ cursor: 'pointer' }}
+                  onClick={(entry: { status?: string }) => {
+                    if (entry?.status)
+                      navigate(`/assets?verification_status=${encodeURIComponent(entry.status)}`)
+                  }}
+                >
                   {summary.verification_breakdown.map((entry) => (
                     <Cell key={entry.status} fill={entry.color} />
                   ))}
@@ -284,19 +364,20 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      {/* Map preview + inspection summary & recent activity */}
+      {/* Map preview + priority summary + timeline */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         <Card className="xl:col-span-2">
           <CardHeader>
-            <CardTitle>Infrastructure Map Preview</CardTitle>
+            <CardTitle>Real-World Street Map Preview</CardTitle>
             <Link to="/map" className="text-xs font-medium text-cyan-600 dark:text-cyan-400 hover:underline">
-              Open Fullscreen GIS →
+              Open Full GIS Tools →
             </Link>
           </CardHeader>
           <CardContent className="p-3">
             <InfrastructureMapView
               features={mapFeatures}
               excavations={mapExcavations}
+              mapMode="street"
               heightClass="h-[340px]"
               compact
             />
@@ -328,7 +409,7 @@ export function DashboardPage() {
                     </div>
                     <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                       <div
-                        className={`h-full rounded-full ${barColors[item.category] || 'bg-cyan-500'}`}
+                        className={`h-full rounded-full transition-all duration-700 ${barColors[item.category] || 'bg-cyan-500'}`}
                         style={{ width: `${(item.count / max) * 100}%` }}
                       />
                     </div>
@@ -340,27 +421,20 @@ export function DashboardPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Recent Activity</CardTitle>
-              <Link to="/audit-logs" className="text-xs text-cyan-500 hover:underline">
-                All logs →
-              </Link>
+              <CardTitle>Recent Activity Timeline</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2.5 max-h-52 overflow-y-auto">
+            <CardContent className="space-y-3 max-h-56 overflow-y-auto">
               {summary.recent_activity.map((ev) => (
                 <div
                   key={ev.id}
-                  className="flex items-start justify-between gap-2 text-xs border-b border-slate-100 dark:border-slate-800/70 pb-2 last:border-0"
+                  className="relative pl-4 border-l-2 border-cyan-500/30 pb-1 last:pb-0 text-xs"
                 >
-                  <div>
-                    <div className="font-medium text-slate-800 dark:text-slate-200">
-                      {ev.action.replace(/_/g, ' ')}
-                    </div>
-                    <div className="text-[10px] font-mono text-slate-400">
-                      {ev.entity_id} · {ev.user_email}
-                    </div>
+                  <span className="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-cyan-500" />
+                  <div className="font-medium text-slate-800 dark:text-slate-200">
+                    {ev.action.replace(/_/g, ' ')}
                   </div>
-                  <div className="text-[10px] text-slate-400 whitespace-nowrap">
-                    {formatDateTime(ev.created_at)}
+                  <div className="text-[10px] font-mono text-slate-400">
+                    {ev.entity_id} · {ev.user_email} · {formatDateTime(ev.created_at)}
                   </div>
                 </div>
               ))}

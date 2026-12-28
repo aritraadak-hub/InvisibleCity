@@ -42,14 +42,16 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     )
     db.commit()
 
+    ttl = 60 * 24 * 7 if payload.remember_me else settings.ACCESS_TOKEN_EXPIRE_MINUTES
     token = create_access_token(
         subject=user.email,
         role=user.role.name,
         extra_claims={"uid": user.id, "name": user.full_name},
+        expires_minutes=ttl,
     )
     return TokenResponse(
         access_token=token,
-        expires_in_minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES,
+        expires_in_minutes=ttl,
         user=UserOut(**serialize_user(user)),
     )
 
@@ -62,18 +64,18 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
             status_code=status.HTTP_409_CONFLICT,
             detail="An account with this email already exists.",
         )
-    viewer_role = db.query(Role).filter(Role.name == "Viewer").first()
-    if not viewer_role:
+    user_role = db.query(Role).filter(Role.name == "USER").first()
+    if not user_role:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="System roles are not initialized. Run the database seed script.",
+            detail="System roles are not initialized. Run database migrations.",
         )
 
     user = User(
         email=email,
         full_name=payload.full_name.strip(),
         hashed_password=hash_password(payload.password),
-        role_id=viewer_role.id,
+        role_id=user_role.id,
         organization=payload.organization.strip(),
         is_active=True,
     )
@@ -85,14 +87,14 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
         entity_type="user",
         entity_id=str(user.id),
         user=user,
-        details={"email": user.email, "assigned_role": "Viewer"},
+        details={"email": user.email, "assigned_role": "USER"},
     )
     db.commit()
     db.refresh(user)
 
     token = create_access_token(
         subject=user.email,
-        role="Viewer",
+        role="USER",
         extra_claims={"uid": user.id, "name": user.full_name},
     )
     return TokenResponse(

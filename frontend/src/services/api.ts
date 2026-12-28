@@ -13,6 +13,8 @@ import type {
   ReportRecord,
   ScoringConfig,
   TokenResponse,
+  Underground3DResponse,
+  CrossSectionResponse,
   User,
   UtilityAsset,
   UtilityType,
@@ -24,14 +26,15 @@ export const API_BASE_URL =
 const TOKEN_STORAGE_KEY = 'invisiblecity_access_token'
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY)
+  return localStorage.getItem(TOKEN_STORAGE_KEY) || sessionStorage.getItem(TOKEN_STORAGE_KEY)
 }
 
-export function setStoredToken(token: string | null): void {
+export function setStoredToken(token: string | null, remember = true): void {
+  localStorage.removeItem(TOKEN_STORAGE_KEY)
+  sessionStorage.removeItem(TOKEN_STORAGE_KEY)
   if (token) {
-    localStorage.setItem(TOKEN_STORAGE_KEY, token)
-  } else {
-    localStorage.removeItem(TOKEN_STORAGE_KEY)
+    if (remember) localStorage.setItem(TOKEN_STORAGE_KEY, token)
+    else sessionStorage.setItem(TOKEN_STORAGE_KEY, token)
   }
 }
 
@@ -107,10 +110,10 @@ export const api = {
   getDbHealth: () => request<DatabaseHealth>('/api/v1/health/db'),
 
   // Auth
-  login: (email: string, password: string) =>
+  login: (email: string, password: string, remember_me = false) =>
     request<TokenResponse>('/api/v1/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, remember_me }),
     }),
   register: (payload: { email: string; full_name: string; password: string; organization: string }) =>
     request<TokenResponse>('/api/v1/auth/register', {
@@ -135,6 +138,23 @@ export const api = {
     )
   },
   getMapExcavations: () => request<GeoJSON.FeatureCollection>('/api/v1/map/excavations'),
+  getUnderground3D: () => request<Underground3DResponse>('/api/v1/map/underground'),
+  computeCrossSection: (line_geojson: GeoJSON.LineString, buffer_m = 8.0) =>
+    request<CrossSectionResponse>('/api/v1/map/cross-section', {
+      method: 'POST',
+      body: JSON.stringify({ line_geojson, buffer_m }),
+    }),
+  searchPlace: async (query: string) => {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(query)}`
+    )
+    if (!res.ok) return []
+    return (await res.json()) as {
+      display_name: string
+      lat: string
+      lon: string
+    }[]
+  },
 
   // Assets
   getUtilityTypes: () => request<UtilityType[]>('/api/v1/assets/types'),

@@ -15,16 +15,18 @@ import {
   Textarea,
 } from '@/components/ui'
 import { UtilityBadge, VerificationBadge } from '@/components/StatusBadges'
+import { AssetDetailDrawer, type DrawerAssetData } from '@/components/AssetDetailDrawer'
 
 export function AssetsPage() {
   const [searchParams] = useSearchParams()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState(searchParams.get('search') || '')
-  const [utilityType, setUtilityType] = useState('all')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [utilityType, setUtilityType] = useState(searchParams.get('utility_type') || 'all')
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('verification_status') || 'all')
   const [missingDepth, setMissingDepth] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<UtilityAsset | null>(null)
+  const [drawerAsset, setDrawerAsset] = useState<DrawerAssetData | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
 
   const { hasPermission } = useAuth()
@@ -32,7 +34,11 @@ export function AssetsPage() {
 
   useEffect(() => {
     const q = searchParams.get('search')
-    if (q) setSearch(q)
+    const ut = searchParams.get('utility_type')
+    const vs = searchParams.get('verification_status')
+    if (q !== null) setSearch(q)
+    if (ut !== null) setUtilityType(ut)
+    if (vs !== null) setStatusFilter(vs)
   }, [searchParams])
 
   const { data, isLoading } = useQuery({
@@ -292,7 +298,30 @@ export function AssetsPage() {
                 data?.items.map((a) => (
                   <tr
                     key={a.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-900/40 transition-colors"
+                    onClick={() =>
+                      setDrawerAsset({
+                        id: a.id,
+                        asset_uid: a.asset_uid,
+                        name: a.name,
+                        utility_type: a.utility_type_code,
+                        utility_name: a.utility_type_name,
+                        verification_status: a.verification_status,
+                        confidence_score: a.confidence_score,
+                        recorded_depth_m: a.recorded_depth_m,
+                        diameter_mm: a.diameter_mm,
+                        material: a.material,
+                        condition: a.condition,
+                        installation_year: a.installation_year,
+                        ward_zone: a.ward_zone,
+                        source_name: a.source_name,
+                        source_reference: a.source_reference,
+                        geometry_type: a.geometry_type,
+                        open_issue_count: a.open_issue_count,
+                        updated_at: a.updated_at,
+                        is_synthetic: a.is_synthetic,
+                      })
+                    }
+                    className="hover:bg-slate-50 dark:hover:bg-slate-900/40 transition-colors cursor-pointer"
                   >
                     <td className="px-4 py-3 font-mono font-medium text-cyan-600 dark:text-cyan-400 whitespace-nowrap">
                       {a.asset_uid}
@@ -323,7 +352,7 @@ export function AssetsPage() {
                         '0'
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       {hasPermission('assets:write') && (
                         <button
                           onClick={() => openEdit(a)}
@@ -539,6 +568,8 @@ export function AssetsPage() {
           </div>
         </form>
       </Modal>
+
+      <AssetDetailDrawer asset={drawerAsset} onClose={() => setDrawerAsset(null)} />
     </div>
   )
 }

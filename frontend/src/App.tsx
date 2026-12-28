@@ -1,11 +1,13 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { Toaster } from 'sonner'
 import { AuthProvider, useAuth } from '@/hooks/useAuth'
 import { ThemeProvider } from '@/hooks/useTheme'
 import { Layout } from '@/components/Layout'
 import { LoginPage } from '@/pages/LoginPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { MapPage } from '@/pages/MapPage'
+import { UndergroundExplorerPage } from '@/pages/UndergroundExplorerPage'
 import { AssetsPage } from '@/pages/AssetsPage'
 import { DataQualityPage } from '@/pages/DataQualityPage'
 import { UncertaintyPage } from '@/pages/UncertaintyPage'
@@ -14,8 +16,9 @@ import { InspectionPrioritiesPage } from '@/pages/InspectionPrioritiesPage'
 import { ReportsPage } from '@/pages/ReportsPage'
 import { DataSourcesPage } from '@/pages/DataSourcesPage'
 import { NotificationsPage } from '@/pages/NotificationsPage'
-import { AdministrationPage } from '@/pages/AdministrationPage'
+import { UserManagementPage } from '@/pages/UserManagementPage'
 import { AuditLogsPage } from '@/pages/AuditLogsPage'
+import { SettingsPage } from '@/pages/SettingsPage'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -44,12 +47,14 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthProvider>
+          <Toaster richColors position="top-right" closeButton />
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route element={<ProtectedShell />}>
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/map" element={<MapPage />} />
+                <Route path="/underground" element={<UndergroundExplorerPage />} />
                 <Route path="/assets" element={<AssetsPage />} />
                 <Route path="/data-quality" element={<DataQualityPage />} />
                 <Route path="/uncertainty" element={<UncertaintyPage />} />
@@ -58,8 +63,10 @@ export default function App() {
                 <Route path="/reports" element={<ReportsPage />} />
                 <Route path="/data-sources" element={<DataSourcesPage />} />
                 <Route path="/notifications" element={<NotificationsPage />} />
-                <Route path="/administration" element={<AdministrationPage />} />
+                <Route path="/user-management" element={<UserManagementPage />} />
+                <Route path="/administration" element={<Navigate to="/user-management" replace />} />
                 <Route path="/audit-logs" element={<AuditLogsPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

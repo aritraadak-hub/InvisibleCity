@@ -69,7 +69,7 @@ def require_permission(permission: str) -> Callable[..., User]:
 
 
 def serialize_user(user: User) -> dict:
-    role_name = user.role.name if user.role else "Viewer"
+    role_name = user.role.name if user.role else "USER"
     perms = sorted(ROLE_PERMISSIONS.get(role_name, set()))
     return {
         "id": user.id,

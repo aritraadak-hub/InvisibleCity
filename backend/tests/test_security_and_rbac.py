@@ -1,8 +1,9 @@
-"""Tests for bcrypt password hashing, JWT tokens, and RBAC permission boundaries."""
+"""Tests for bcrypt password hashing, JWT tokens, and two-role (ADMIN / USER) RBAC."""
 
 from fastapi.testclient import TestClient
 
 from app.core.security import (
+    ROLE_PERMISSIONS,
     create_access_token,
     decode_access_token,
     has_permission,
@@ -10,6 +11,10 @@ from app.core.security import (
     verify_password,
 )
 from app.main import app
+
+
+def test_exactly_two_roles_configured():
+    assert set(ROLE_PERMISSIONS.keys()) == {"ADMIN", "USER"}
 
 
 def test_password_hash_and_verify():
@@ -20,27 +25,29 @@ def test_password_hash_and_verify():
 
 
 def test_jwt_round_trip():
-    token = create_access_token("engineer@test.demo", "Engineer", {"uid": 7})
+    token = create_access_token("user@test.demo", "USER", {"uid": 7}, expires_minutes=120)
     payload = decode_access_token(token)
-    assert payload["sub"] == "engineer@test.demo"
-    assert payload["role"] == "Engineer"
+    assert payload["sub"] == "user@test.demo"
+    assert payload["role"] == "USER"
     assert payload["uid"] == 7
 
 
-def test_rbac_role_permissions():
-    assert has_permission("Administrator", "admin:manage") is True
-    assert has_permission("Administrator", "assets:delete") is True
+def test_rbac_admin_and_user_permissions():
+    assert has_permission("ADMIN", "admin:manage") is True
+    assert has_permission("ADMIN", "assets:delete") is True
+    assert has_permission("ADMIN", "imports:execute") is True
+    assert has_permission("ADMIN", "audit:read") is True
 
-    assert has_permission("Engineer", "excavation:create") is True
-    assert has_permission("Engineer", "assets:delete") is False
-    assert has_permission("Engineer", "admin:manage") is False
-
-    assert has_permission("Data Analyst", "quality:resolve") is True
-    assert has_permission("Data Analyst", "excavation:create") is False
-
-    assert has_permission("Viewer", "dashboard:read") is True
-    assert has_permission("Viewer", "assets:write") is False
-    assert has_permission("Viewer", "reports:generate") is False
+    assert has_permission("USER", "dashboard:read") is True
+    assert has_permission("USER", "assets:read") is True
+    assert has_permission("USER", "excavation:create") is True
+    assert has_permission("USER", "reports:generate") is True
+    assert has_permission("USER", "assets:write") is False
+    assert has_permission("USER", "assets:delete") is False
+    assert has_permission("USER", "imports:execute") is False
+    assert has_permission("USER", "admin:manage") is False
+    assert has_permission("USER", "audit:read") is False
+    assert has_permission("USER", "quality:resolve") is False
 
 
 def test_protected_endpoint_rejects_unauthenticated_request():
