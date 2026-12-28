@@ -1,0 +1,86 @@
+[
+  {
+    "code": "SRC-MUN-GIS",
+    "name": "Navapur Municipal GIS Baseline (Synthetic)",
+    "source_type": "Municipal GIS",
+    "provider": "Navapur Smart City Corporation",
+    "reliability_rating": "Medium",
+    "crs_code": "EPSG:4326",
+    "survey_date": "2024-06-15T00:00:00+00:00",
+    "coverage_area": "Central & Market Wards",
+    "notes": "Synthetic baseline GIS compilation combining departmental line maps.",
+    "is_synthetic": true
+  },
+  {
+    "code": "SRC-GPR-2025",
+    "name": "Corridor GPR Scan Campaign 2025 (Synthetic)",
+    "source_type": "GPR Scan",
+    "provider": "SubSurface GeoLabs India",
+    "reliability_rating": "High",
+    "crs_code": "EPSG:4326",
+    "survey_date": "2025-11-10T00:00:00+00:00",
+    "coverage_area": "MG Arterial & Civic Enclave",
+    "notes": "Simulated high-confidence Ground Penetrating Radar survey.",
+    "is_synthetic": true
+  },
+  {
+    "code": "SRC-ASBUILT-CAD",
+    "name": "As-Built Engineering CAD Submissions (Synthetic)",
+    "source_type": "As-Built Survey",
+    "provider": "Urban Infrastructure Works Div.",
+    "reliability_rating": "High",
+    "crs_code": "EPSG:32643",
+    "survey_date": "2024-02-20T00:00:00+00:00",
+    "coverage_area": "Tech Hub East & Station Precinct",
+    "notes": "Synthetic post-construction CAD alignments converted to WGS84.",
+    "is_synthetic": true
+  },
+  {
+    "code": "SRC-LEGACY-MAP",
+    "name": "Digitized 1998-2012 Paper Water Maps (Synthetic)",
+    "source_type": "Legacy Paper Map",
+    "provider": "Municipal Water Board Archives",
+    "reliability_rating": "Legacy",
+    "crs_code": null,
+    "survey_date": "2012-08-01T00:00:00+00:00",
+    "coverage_area": "Old Fort & Market Corridor",
+    "notes": "Scanned legacy paper schematics lacking explicit CRS metadata.",
+    "is_synthetic": true
+  },
+  {
+    "code": "SRC-ELEC-BOARD",
+    "name": "Power Utility Underground Cable Register (Synthetic)",
+    "source_type": "CAD Drawing",
+    "provider": "Navapur Electricity Distribution Co.",
+    "reliability_rating": "Medium",
+    "crs_code": "EPSG:4326",
+    "survey_date": "2023-03-18T00:00:00+00:00",
+    "coverage_area": "Citywide Arterial Grid",
+    "notes": "Synthetic 11kV/33kV feeder corridors; some depth fields incomplete.",
+    "is_synthetic": true
+  },
+  {
+    "code": "SRC-TEL-PERMIT",
+    "name": "Telecom Right-of-Way Permit Layer (Synthetic)",
+    "source_type": "Telecom Permit",
+    "provider": "Multi-Operator Fiber Consortium",
+    "reliability_rating": "Low",
+    "crs_code": "EPSG:4326",
+    "survey_date": "2020-09-12T00:00:00+00:00",
+    "coverage_area": "Central Avenue & Tech Hub East",
+    "notes": "Permit corridor submissions rather than post-lay surveys.",
+    "is_synthetic": true
+  },
+  {
+    "code": "SRC-FIELD-APP",
+    "name": "Field Engineer Trial-Pit Logs (Synthetic)",
+    "source_type": "Field Inspection",
+    "provider": "InvisibleCity Field Cell",
+    "reliability_rating": "High",
+    "crs_code": "EPSG:4326",
+    "survey_date": "2026-04-05T00:00:00+00:00",
+    "coverage_area": "Priority Excavation Zones",
+    "notes": "Synthetic field verification records from trial-pit inspections.",
+    "is_synthetic": true
+  }
+]

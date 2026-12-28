@@ -1,0 +1,146 @@
+{
+  "type": "FeatureCollection",
+  "name": "Navapur Synthetic Excavation Polygons",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.5932,
+              12.9708
+            ],
+            [
+              77.5951,
+              12.9708
+            ],
+            [
+              77.5951,
+              12.9721
+            ],
+            [
+              77.5932,
+              12.9721
+            ],
+            [
+              77.5932,
+              12.9708
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "name": "MG Arterial Metro Shaft Trench (Synthetic)",
+        "description": "Proposed utility relocation trench for metro ventilation shaft.",
+        "buffer_distance_m": 20.0
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.5968,
+              12.9726
+            ],
+            [
+              77.5988,
+              12.9726
+            ],
+            [
+              77.5988,
+              12.9739
+            ],
+            [
+              77.5968,
+              12.9739
+            ],
+            [
+              77.5968,
+              12.9726
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "name": "Tech Hub SWD Box Culvert Upgrade (Synthetic)",
+        "description": "Monsoon stormwater box culvert replacement excavation.",
+        "buffer_distance_m": 15.0
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.589,
+              12.9685
+            ],
+            [
+              77.5912,
+              12.9685
+            ],
+            [
+              77.5912,
+              12.9698
+            ],
+            [
+              77.589,
+              12.9698
+            ],
+            [
+              77.589,
+              12.9685
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "name": "Market Ward Water Valve Chamber (Synthetic)",
+        "description": "Scheduled sluice valve replacement pit in old market sector.",
+        "buffer_distance_m": 15.0
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.6005,
+              12.969
+            ],
+            [
+              77.602,
+              12.969
+            ],
+            [
+              77.602,
+              12.9702
+            ],
+            [
+              77.6005,
+              12.9702
+            ],
+            [
+              77.6005,
+              12.969
+            ]
+          ]
+        ]
+      },
+      "properties": {
+        "name": "Lakeview Fiber Micro-Trench (Synthetic)",
+        "description": "Proposed fiber optic duct crossing along eastern sector.",
+        "buffer_distance_m": 12.0
+      }
+    }
+  ]
+}
